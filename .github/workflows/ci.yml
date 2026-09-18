@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: fmt, clippy, tests, smoke run
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --check
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Unit tests
+        run: cargo test
+      - name: Release build
+        run: cargo build --release
+      - name: Smoke run on the checkout
+        run: |
+          ./target/release/hog --bench --fresh .
+          ./target/release/hog --bench .
+      - name: Check command emits valid JSON
+        run: ./target/release/hog check --json . | python3 -m json.tool

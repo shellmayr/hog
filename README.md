@@ -2,6 +2,8 @@
 
 # hog
 
+[![CI](https://github.com/shellmayr/hog/actions/workflows/ci.yml/badge.svg)](https://github.com/shellmayr/hog/actions/workflows/ci.yml)
+
 Find out what hogs your disk. A fast TUI that shows where the space went.
 
 ```
