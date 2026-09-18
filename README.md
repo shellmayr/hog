@@ -41,7 +41,7 @@ to the tree cache. The "since last" column shows how much a folder gained or los
 previous run. A folder that shrank by a fifth or more after a clean-up and then grew most of
 it back gets a ↻ marker with the number of times that happened. Press `g` for the list of
 these folders, biggest regrowth first, followed by the folders that grew most since the last
-run. Runs within five minutes of each other count as one.
+run. hog keeps one sample per folder per day: runs within a day of the last sample update it.
 
 ## Background checks and notifications
 
@@ -55,8 +55,8 @@ hog check --notify         # also post a macOS notification per folder
 hog check --json           # {"root":"/","size":…,"alerts":[{"path":…,"size":…,"regrown":…,"cycles":…}]}
 ```
 
-`hog agent install` registers a launchd job that runs `hog check --notify` every 6 hours
-(`--every 12` for 12). `hog agent uninstall` removes it. The job runs the hog binary that
+`hog agent install` registers a launchd job that runs `hog check --notify` once a day
+(`--every 12` for every 12 hours). `hog agent uninstall` removes it. The job runs the hog binary that
 installed it, so run this from the installed `hog`, not from a build folder.
 
 For a menu bar app, call `hog check --json` on a schedule, or link the `hog` library crate:

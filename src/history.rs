@@ -11,7 +11,7 @@ const MAGIC: &[u8; 4] = b"HOGH";
 const MAGIC_V2: &[u8; 4] = b"HOGI";
 const MIN_TRACKED: u64 = 20 * 1000 * 1000;
 const MAX_SAMPLES: usize = 200;
-const COALESCE_SECS: u64 = 300;
+const COALESCE_SECS: u64 = 86400;
 const FORGET_SECS: u64 = 180 * 86400;
 
 #[derive(Clone, Copy)]
@@ -95,8 +95,8 @@ impl History {
         h
     }
 
-    /// Append this run's sizes. Runs within a few minutes of each other replace the
-    /// last sample instead of adding noise.
+    /// Append this run's sizes. One sample per folder per day: runs within a day of the
+    /// last sample replace it.
     pub fn record(&mut self, now: u64, nodes: &[Node]) {
         if self.recorded {
             return;

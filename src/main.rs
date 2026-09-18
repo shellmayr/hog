@@ -65,7 +65,7 @@ enum AgentAction {
     /// Register the background check.
     Install {
         /// Hours between checks.
-        #[arg(long, default_value_t = 6)]
+        #[arg(long, default_value_t = 24)]
         every: u64,
         /// Report only cycles that grew back at least this many megabytes.
         #[arg(long, default_value_t = 500)]
