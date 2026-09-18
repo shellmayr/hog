@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/logo.png" alt="hog" width="420"></p>
+<p align="center"><img src="assets/logo.svg" alt="hog" width="240"></p>
 
 # hog
 
