@@ -1,12 +1,7 @@
-mod cache;
-mod cat;
-mod changes;
-mod dir;
-mod history;
-mod scan;
 mod ui;
 
 use clap::Parser;
+use hog::{cache, scan};
 use std::path::PathBuf;
 use std::sync::Arc;
 

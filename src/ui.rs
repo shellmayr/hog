@@ -1,6 +1,6 @@
-use crate::cat::{Cat, ALL};
-use crate::history::Trend;
-use crate::scan::Scanner;
+use hog::cat::{Cat, ALL};
+use hog::history::Trend;
+use hog::scan::Scanner;
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style, Stylize};
@@ -339,7 +339,7 @@ impl App {
             .map(|e| {
                 let frac = if total > 0 { e.size as f64 / total as f64 } else { 0.0 };
                 let filled = ((frac * bar_w as f64).round() as usize).min(bar_w);
-                let color = e.cat.map_or(Color::DarkGray, Cat::color);
+                let color = e.cat.map_or(Color::DarkGray, cat_color);
                 let bar = Line::from(vec![
                     Span::styled("█".repeat(filled), Style::new().fg(color)),
                     Span::styled("░".repeat(bar_w - filled), Style::new().fg(Color::Rgb(50, 50, 50))),
@@ -350,7 +350,7 @@ impl App {
                     Key::Node(_) => Span::raw(format!("{}/", e.name)),
                 };
                 let files = if e.files > 0 { fmt_count(e.files) } else { String::new() };
-                let cat = e.cat.map_or(Cell::from(""), |c| Cell::from(Span::styled(c.label(), Style::new().fg(c.color()))));
+                let cat = e.cat.map_or(Cell::from(""), |c| Cell::from(Span::styled(c.label(), Style::new().fg(cat_color(c)))));
                 Row::new(vec![
                     Cell::from(bar),
                     Cell::from(Line::from(fmt_bytes(e.size)).right_aligned()),
@@ -394,7 +394,7 @@ impl App {
         };
         let mut order: Vec<(Cat, u64)> = ALL.iter().map(|&c| (c, sizes[c.index()])).filter(|(_, v)| *v > 0).collect();
         order.sort_by(|a, b| b.1.cmp(&a.1));
-        let mut rows: Vec<(String, Color, u64)> = order.iter().map(|&(c, v)| (c.label().to_string(), c.color(), v)).collect();
+        let mut rows: Vec<(String, Color, u64)> = order.iter().map(|&(c, v)| (c.label().to_string(), cat_color(c), v)).collect();
         let max_rows = area.height.saturating_sub(2) as usize;
         if rows.len() > max_rows && max_rows > 1 {
             let tail: Vec<_> = rows.split_off(max_rows - 1);
@@ -493,6 +493,25 @@ impl App {
         let header = Row::new(vec!["now", "since last", "grew back", "tracked", "folder"]).style(Style::new().fg(Color::DarkGray));
         f.render_widget(Clear, area);
         f.render_widget(Table::new(table_rows, widths).header(header).block(block).column_spacing(1), area);
+    }
+}
+
+fn cat_color(c: Cat) -> Color {
+    match c {
+        Cat::Apps => Color::Rgb(86, 156, 214),
+        Cat::Media => Color::Rgb(206, 145, 120),
+        Cat::Documents => Color::Rgb(220, 220, 170),
+        Cat::Code => Color::Rgb(78, 201, 176),
+        Cat::Deps => Color::Rgb(197, 134, 192),
+        Cat::Build => Color::Rgb(215, 186, 125),
+        Cat::Caches => Color::Rgb(244, 71, 71),
+        Cat::Trash => Color::Rgb(255, 140, 0),
+        Cat::Git => Color::Rgb(181, 206, 168),
+        Cat::Archives => Color::Rgb(156, 220, 254),
+        Cat::Vms => Color::Rgb(218, 112, 214),
+        Cat::Backups => Color::Rgb(255, 215, 0),
+        Cat::Binaries => Color::Rgb(128, 128, 128),
+        Cat::Other => Color::Rgb(96, 96, 96),
     }
 }
 

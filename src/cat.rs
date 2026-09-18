@@ -1,5 +1,3 @@
-use ratatui::style::Color;
-
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Cat {
     Apps,
@@ -58,25 +56,6 @@ impl Cat {
             Cat::Backups => "Backups",
             Cat::Binaries => "Binaries",
             Cat::Other => "Other",
-        }
-    }
-
-    pub fn color(self) -> Color {
-        match self {
-            Cat::Apps => Color::Rgb(86, 156, 214),
-            Cat::Media => Color::Rgb(206, 145, 120),
-            Cat::Documents => Color::Rgb(220, 220, 170),
-            Cat::Code => Color::Rgb(78, 201, 176),
-            Cat::Deps => Color::Rgb(197, 134, 192),
-            Cat::Build => Color::Rgb(215, 186, 125),
-            Cat::Caches => Color::Rgb(244, 71, 71),
-            Cat::Trash => Color::Rgb(255, 140, 0),
-            Cat::Git => Color::Rgb(181, 206, 168),
-            Cat::Archives => Color::Rgb(156, 220, 254),
-            Cat::Vms => Color::Rgb(218, 112, 214),
-            Cat::Backups => Color::Rgb(255, 215, 0),
-            Cat::Binaries => Color::Rgb(128, 128, 128),
-            Cat::Other => Color::Rgb(96, 96, 96),
         }
     }
 
