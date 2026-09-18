@@ -8,6 +8,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 const MAGIC: &[u8; 4] = b"HOGH";
+const MAGIC_V2: &[u8; 4] = b"HOGI";
 const MIN_TRACKED: u64 = 20 * 1000 * 1000;
 const MAX_SAMPLES: usize = 200;
 const COALESCE_SECS: u64 = 300;
@@ -28,13 +29,53 @@ pub struct Trend {
     pub regrow_cycles: u32,
     /// Bytes it grew back over all those cycles.
     pub regrown: u64,
+    /// Bytes grown back in the cycle that is still going on, 0 when none is.
+    pub current_regrown: u64,
     pub first_at: u64,
     pub last_at: u64,
+}
+
+/// A folder that grew back after a clean-up and has not been reported yet.
+pub struct Alert {
+    pub path: PathBuf,
+    pub size: u64,
+    pub regrown: u64,
+    pub cycles: u32,
+}
+
+impl Alert {
+    pub fn json(&self) -> String {
+        format!(
+            r#"{{"path":{},"size":{},"regrown":{},"cycles":{}}}"#,
+            json_str(&self.path.to_string_lossy()),
+            self.size,
+            self.regrown,
+            self.cycles
+        )
+    }
+}
+
+pub fn json_str(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
 }
 
 pub struct History {
     file: Option<PathBuf>,
     series: HashMap<PathBuf, Vec<Sample>>,
+    /// Regrow cycle count per folder at the time it was last reported.
+    notified: HashMap<PathBuf, u32>,
     /// Sizes at the end of the previous run, fixed before this run records.
     previous: HashMap<PathBuf, u64>,
     recorded: bool,
@@ -43,9 +84,12 @@ pub struct History {
 impl History {
     pub fn load(cache_file: Option<PathBuf>) -> History {
         let file = cache_file.map(|f| f.with_extension("history"));
-        let mut h = History { file, series: HashMap::new(), previous: HashMap::new(), recorded: false };
+        let mut h = History { file, series: HashMap::new(), notified: HashMap::new(), previous: HashMap::new(), recorded: false };
         if let Some(data) = h.file.as_ref().and_then(|f| std::fs::read(f).ok()) {
-            h.series = parse(&data).unwrap_or_default();
+            if let Some((series, notified)) = parse(&data) {
+                h.series = series;
+                h.notified = notified;
+            }
         }
         h.previous = h.series.iter().filter_map(|(p, s)| s.last().map(|l| (p.clone(), l.size))).collect();
         h
@@ -94,13 +138,18 @@ impl History {
                 Phase::Culled { peak, low } if x.size - low >= (peak - low) / 2 => {
                     t.regrow_cycles += 1;
                     t.regrown += x.size - low;
+                    t.current_regrown = x.size - low;
                     Phase::Regrowing { high: x.size }
                 }
                 Phase::Regrowing { high } if x.size > high => {
                     t.regrown += x.size - high;
+                    t.current_regrown += x.size - high;
                     Phase::Regrowing { high: x.size }
                 }
-                Phase::Regrowing { high } if cull(high, x.size) => Phase::Culled { peak: high, low: x.size },
+                Phase::Regrowing { high } if cull(high, x.size) => {
+                    t.current_regrown = 0;
+                    Phase::Culled { peak: high, low: x.size }
+                }
                 same => same,
             };
         }
@@ -123,11 +172,33 @@ impl History {
         rows
     }
 
+    /// Folders in a regrow cycle that has grown back at least `min` bytes and has not
+    /// been reported before. Reporting is remembered, so each cycle alerts once.
+    pub fn new_alerts(&mut self, min: u64, size_of: impl Fn(&Path) -> Option<u64>) -> Vec<Alert> {
+        let mut alerts = Vec::new();
+        for (path, _) in self.series.iter() {
+            let Some(size) = size_of(path) else { continue };
+            let Some(t) = self.trend(path, size) else { continue };
+            let seen = self.notified.get(path).copied().unwrap_or(0);
+            if t.regrow_cycles > seen && t.current_regrown >= min {
+                alerts.push(Alert { path: path.clone(), size, regrown: t.current_regrown, cycles: t.regrow_cycles });
+            }
+        }
+        for a in &alerts {
+            self.notified.insert(a.path.clone(), a.cycles);
+        }
+        alerts.sort_by(|a, b| b.regrown.cmp(&a.regrown));
+        if !alerts.is_empty() {
+            let _ = self.save();
+        }
+        alerts
+    }
+
     fn save(&self) -> io::Result<()> {
         let file = self.file.as_ref().ok_or(io::ErrorKind::NotFound)?;
         std::fs::create_dir_all(file.parent().unwrap())?;
         let mut out = Vec::new();
-        out.extend_from_slice(MAGIC);
+        out.extend_from_slice(MAGIC_V2);
         out.extend_from_slice(&(self.series.len() as u64).to_le_bytes());
         for (path, s) in &self.series {
             let p = path.to_string_lossy();
@@ -138,6 +209,13 @@ impl History {
                 out.extend_from_slice(&x.at.to_le_bytes());
                 out.extend_from_slice(&x.size.to_le_bytes());
             }
+        }
+        out.extend_from_slice(&(self.notified.len() as u64).to_le_bytes());
+        for (path, cycles) in &self.notified {
+            let p = path.to_string_lossy();
+            out.extend_from_slice(&(p.len() as u64).to_le_bytes());
+            out.extend_from_slice(p.as_bytes());
+            out.extend_from_slice(&(*cycles as u64).to_le_bytes());
         }
         let tmp = file.with_extension("history.tmp");
         std::fs::File::create(&tmp)?.write_all(&out)?;
@@ -158,11 +236,15 @@ fn cull(peak: u64, now: u64) -> bool {
     drop >= peak / 5 && drop >= 50 * 1000 * 1000
 }
 
-fn parse(data: &[u8]) -> Option<HashMap<PathBuf, Vec<Sample>>> {
+type Parsed = (HashMap<PathBuf, Vec<Sample>>, HashMap<PathBuf, u32>);
+
+fn parse(data: &[u8]) -> Option<Parsed> {
     let mut r = Reader { data, pos: 0 };
-    if r.bytes(4)? != MAGIC {
+    let magic = r.bytes(4)?;
+    if magic != MAGIC && magic != MAGIC_V2 {
         return None;
     }
+    let v2 = magic == MAGIC_V2;
     let count = r.u64()? as usize;
     let mut series = HashMap::with_capacity(count);
     for _ in 0..count {
@@ -175,7 +257,16 @@ fn parse(data: &[u8]) -> Option<HashMap<PathBuf, Vec<Sample>>> {
         }
         series.insert(path, s);
     }
-    Some(series)
+    let mut notified = HashMap::new();
+    if v2 {
+        let count = r.u64()? as usize;
+        for _ in 0..count {
+            let n = r.u64()? as usize;
+            let path = PathBuf::from(std::str::from_utf8(r.bytes(n)?).ok()?);
+            notified.insert(path, r.u64()? as u32);
+        }
+    }
+    Some((series, notified))
 }
 
 struct Reader<'a> {
@@ -201,7 +292,7 @@ mod tests {
     const GB: u64 = 1_000_000_000;
 
     fn history(series: &[u64]) -> History {
-        let mut h = History { file: None, series: HashMap::new(), previous: HashMap::new(), recorded: false };
+        let mut h = History { file: None, series: HashMap::new(), notified: HashMap::new(), previous: HashMap::new(), recorded: false };
         let samples = series.iter().enumerate().map(|(i, &size)| Sample { at: i as u64 * 86400, size }).collect();
         h.series.insert(PathBuf::from("/x"), samples);
         h.previous.insert(PathBuf::from("/x"), *series.last().unwrap());
@@ -226,6 +317,17 @@ mod tests {
     fn two_cycles() {
         let t = history(&[4 * GB, 1 * GB, 4 * GB, 1 * GB, 4 * GB]).trend(Path::new("/x"), 4 * GB).unwrap();
         assert_eq!(t.regrow_cycles, 2);
+    }
+
+    #[test]
+    fn alert_fires_once_per_cycle_and_waits_for_min() {
+        let mut h = history(&[4 * GB, 1 * GB, 3 * GB]);
+        let x = Path::new("/x");
+        assert!(h.new_alerts(3 * GB, |_| Some(3 * GB)).is_empty());
+        assert_eq!(h.new_alerts(GB, |_| Some(3 * GB)).len(), 1);
+        assert!(h.new_alerts(GB, |_| Some(3 * GB)).is_empty());
+        let t = h.trend(x, 3 * GB).unwrap();
+        assert_eq!(t.current_regrown, 2 * GB);
     }
 
     #[test]

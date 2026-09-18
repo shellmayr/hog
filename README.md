@@ -43,6 +43,27 @@ it back gets a ↻ marker with the number of times that happened. Press `g` for 
 these folders, biggest regrowth first, followed by the folders that grew most since the last
 run. Runs within five minutes of each other count as one.
 
+## Background checks and notifications
+
+`hog check` scans without the TUI, resumes from the saved tree, updates the history, and
+reports folders that grew back after a clean-up. Each regrow cycle is reported once.
+
+```
+hog check                  # print what grew back, at least 500 MB per cycle
+hog check --min-mb 200     # lower the bar
+hog check --notify         # also post a macOS notification per folder
+hog check --json           # {"root":"/","size":…,"alerts":[{"path":…,"size":…,"regrown":…,"cycles":…}]}
+```
+
+`hog agent install` registers a launchd job that runs `hog check --notify` every 6 hours
+(`--every 12` for 12). `hog agent uninstall` removes it. The job runs the hog binary that
+installed it, so run this from the installed `hog`, not from a build folder.
+
+For a menu bar app, call `hog check --json` on a schedule, or link the `hog` library crate:
+`scan::Scanner` does the scanning and resume, `history::History::new_alerts` gives the
+alerts, and `cache::file_for` points at the shared cache files, so the app and the TUI see
+the same history.
+
 ## Keys
 
 | key | action |
