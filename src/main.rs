@@ -10,7 +10,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 #[derive(Parser)]
-#[command(name = "hog", version, about = "Find out what hogs your disk. A fast TUI disk usage explorer.")]
+#[command(
+    name = "hog",
+    version,
+    about = "Find out what hogs your disk. A fast TUI disk usage explorer."
+)]
 struct Args {
     /// Folder to scan
     #[arg(default_value = "/")]
@@ -84,7 +88,12 @@ fn main() {
     rayon::ThreadPoolBuilder::new().num_threads(threads).build_global().ok();
 
     match args.cmd {
-        Some(Cmd::Check { path, min_mb, json, notify }) => {
+        Some(Cmd::Check {
+            path,
+            min_mb,
+            json,
+            notify,
+        }) => {
             let scanner = scan(&path, args.depth, args.fresh);
             wait(&scanner);
             check(&scanner, min_mb * 1_000_000, json, notify);
@@ -141,7 +150,10 @@ fn check(scanner: &Scanner, min: u64, json: bool, notify: bool) {
         let nodes = scanner.nodes.read();
         let sizes: std::collections::HashMap<&Path, u64> = nodes.iter().map(|n| (n.path.as_path(), n.size())).collect();
         let root = nodes[0].path.as_path();
-        scanner.history.lock().new_alerts(min, |p| if p == root { None } else { sizes.get(p).copied() })
+        scanner
+            .history
+            .lock()
+            .new_alerts(min, |p| if p == root { None } else { sizes.get(p).copied() })
     };
     if json {
         let items: Vec<String> = alerts.iter().map(history::Alert::json).collect();
@@ -154,7 +166,13 @@ fn check(scanner: &Scanner, min: u64, json: bool, notify: bool) {
         );
     } else {
         for a in &alerts {
-            println!("{}  grew back {} (cycle {})  now {}", a.path.display(), ui::fmt_bytes(a.regrown), a.cycles, ui::fmt_bytes(a.size));
+            println!(
+                "{}  grew back {} (cycle {})  now {}",
+                a.path.display(),
+                ui::fmt_bytes(a.regrown),
+                a.cycles,
+                ui::fmt_bytes(a.size)
+            );
         }
         if alerts.is_empty() {
             println!("nothing grew back");
@@ -162,7 +180,12 @@ fn check(scanner: &Scanner, min: u64, json: bool, notify: bool) {
     }
     if notify {
         for a in &alerts {
-            let text = format!("{} grew back {} since you cleaned it. Now {}.", a.path.display(), ui::fmt_bytes(a.regrown), ui::fmt_bytes(a.size));
+            let text = format!(
+                "{} grew back {} since you cleaned it. Now {}.",
+                a.path.display(),
+                ui::fmt_bytes(a.regrown),
+                ui::fmt_bytes(a.size)
+            );
             let script = format!("display notification {} with title \"hog\"", applescript_str(&text));
             let _ = Command::new("osascript").arg("-e").arg(script).status();
         }
@@ -177,7 +200,9 @@ const AGENT_LABEL: &str = "dev.hog.check";
 
 fn agent_plist() -> PathBuf {
     let home = std::env::var_os("HOME").expect("HOME is set");
-    PathBuf::from(home).join("Library/LaunchAgents").join(format!("{AGENT_LABEL}.plist"))
+    PathBuf::from(home)
+        .join("Library/LaunchAgents")
+        .join(format!("{AGENT_LABEL}.plist"))
 }
 
 fn agent_install(every_hours: u64, min_mb: u64) {
@@ -212,10 +237,20 @@ fn agent_install(every_hours: u64, min_mb: u64) {
         let _ = Command::new("launchctl").args(["unload", "-w"]).arg(&plist).status();
     }
     std::fs::write(&plist, body).expect("write plist");
-    let ok = Command::new("launchctl").args(["load", "-w"]).arg(&plist).status().map_or(false, |s| s.success());
+    let ok = Command::new("launchctl")
+        .args(["load", "-w"])
+        .arg(&plist)
+        .status()
+        .is_ok_and(|s| s.success());
     if ok {
-        println!("installed {}: hog check --notify every {every_hours} h", plist.display());
-        println!("the first check runs now; give your terminal or {} Full Disk Access to see everything", exe.display());
+        println!(
+            "installed {}: hog check --notify every {every_hours} h",
+            plist.display()
+        );
+        println!(
+            "the first check runs now; give your terminal or {} Full Disk Access to see everything",
+            exe.display()
+        );
     } else {
         eprintln!("hog: launchctl load failed, plist is at {}", plist.display());
         std::process::exit(1);

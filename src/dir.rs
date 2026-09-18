@@ -50,7 +50,12 @@ fn portable(path: &Path, f: &mut impl FnMut(Entry<'_>)) -> io::Result<()> {
 
 fn bulk(path: &Path, f: &mut impl FnMut(Entry<'_>)) -> io::Result<()> {
     let c = CString::new(path.as_os_str().as_bytes()).map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
-    let fd = unsafe { libc::open(c.as_ptr(), libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC) };
+    let fd = unsafe {
+        libc::open(
+            c.as_ptr(),
+            libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+        )
+    };
     if fd < 0 {
         return Err(io::Error::last_os_error());
     }
@@ -63,7 +68,10 @@ fn bulk_fd(fd: i32, buf: &mut [u8], f: &mut impl FnMut(Entry<'_>)) -> io::Result
     let mut attrs = libc::attrlist {
         bitmapcount: libc::ATTR_BIT_MAP_COUNT,
         reserved: 0,
-        commonattr: libc::ATTR_CMN_RETURNED_ATTRS | libc::ATTR_CMN_NAME | libc::ATTR_CMN_OBJTYPE | libc::ATTR_CMN_FILEID,
+        commonattr: libc::ATTR_CMN_RETURNED_ATTRS
+            | libc::ATTR_CMN_NAME
+            | libc::ATTR_CMN_OBJTYPE
+            | libc::ATTR_CMN_FILEID,
         volattr: 0,
         dirattr: 0,
         fileattr: libc::ATTR_FILE_LINKCOUNT | libc::ATTR_FILE_ALLOCSIZE,
@@ -71,7 +79,13 @@ fn bulk_fd(fd: i32, buf: &mut [u8], f: &mut impl FnMut(Entry<'_>)) -> io::Result
     };
     loop {
         let n = unsafe {
-            libc::getattrlistbulk(fd, &mut attrs as *mut _ as *mut libc::c_void, buf.as_mut_ptr() as *mut libc::c_void, buf.len(), 0)
+            libc::getattrlistbulk(
+                fd,
+                &mut attrs as *mut _ as *mut libc::c_void,
+                buf.as_mut_ptr() as *mut libc::c_void,
+                buf.len(),
+                0,
+            )
         };
         if n < 0 {
             return Err(io::Error::last_os_error());
@@ -95,12 +109,34 @@ fn bulk_fd(fd: i32, buf: &mut [u8], f: &mut impl FnMut(Entry<'_>)) -> io::Result
                     name = &name[..nul];
                 }
             }
-            let objtype = if returned.commonattr & libc::ATTR_CMN_OBJTYPE != 0 { cursor.u32() } else { 0 };
-            let ino = if returned.commonattr & libc::ATTR_CMN_FILEID != 0 { cursor.u64() } else { 0 };
-            let nlink = if returned.fileattr & libc::ATTR_FILE_LINKCOUNT != 0 { cursor.u32() as u64 } else { 1 };
-            let alloc = if returned.fileattr & libc::ATTR_FILE_ALLOCSIZE != 0 { cursor.u64() } else { 0 };
+            let objtype = if returned.commonattr & libc::ATTR_CMN_OBJTYPE != 0 {
+                cursor.u32()
+            } else {
+                0
+            };
+            let ino = if returned.commonattr & libc::ATTR_CMN_FILEID != 0 {
+                cursor.u64()
+            } else {
+                0
+            };
+            let nlink = if returned.fileattr & libc::ATTR_FILE_LINKCOUNT != 0 {
+                cursor.u32() as u64
+            } else {
+                1
+            };
+            let alloc = if returned.fileattr & libc::ATTR_FILE_ALLOCSIZE != 0 {
+                cursor.u64()
+            } else {
+                0
+            };
             if !name.is_empty() {
-                f(Entry { name, is_dir: objtype == VDIR, ino, nlink, alloc });
+                f(Entry {
+                    name,
+                    is_dir: objtype == VDIR,
+                    ino,
+                    nlink,
+                    alloc,
+                });
             }
             cursor.pos = start + len;
         }

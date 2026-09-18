@@ -19,11 +19,20 @@ pub struct Cache {
 pub fn file_for(root: &Path, depth: usize) -> Option<PathBuf> {
     let home = std::env::var_os("HOME")?;
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for b in root.as_os_str().as_encoded_bytes().iter().chain(depth.to_le_bytes().iter()) {
+    for b in root
+        .as_os_str()
+        .as_encoded_bytes()
+        .iter()
+        .chain(depth.to_le_bytes().iter())
+    {
         h ^= *b as u64;
         h = h.wrapping_mul(0x0100_0000_01b3);
     }
-    Some(PathBuf::from(home).join("Library/Caches/hog").join(format!("{h:016x}.hog")))
+    Some(
+        PathBuf::from(home)
+            .join("Library/Caches/hog")
+            .join(format!("{h:016x}.hog")),
+    )
 }
 
 pub fn load(root: &Path, depth: usize) -> Option<Cache> {
@@ -70,7 +79,11 @@ pub fn load(root: &Path, depth: usize) -> Option<Cache> {
     if nodes.is_empty() {
         return None;
     }
-    Some(Cache { event_id, full_scan_at, nodes })
+    Some(Cache {
+        event_id,
+        full_scan_at,
+        nodes,
+    })
 }
 
 /// Saves the folders reachable from the root, with ids renumbered.
@@ -147,4 +160,3 @@ impl<'a> Reader<'a> {
         std::str::from_utf8(self.bytes(n)?).ok()
     }
 }
-

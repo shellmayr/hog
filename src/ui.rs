@@ -7,10 +7,10 @@ use ratatui::style::{Color, Modifier, Style, Stylize};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Cell, Clear, Paragraph, Row, Table, TableState, Wrap};
 use ratatui::{DefaultTerminal, Frame};
+use std::collections::HashMap;
 use std::ffi::CString;
 use std::io;
 use std::os::unix::ffi::OsStrExt;
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::Arc;
@@ -186,7 +186,10 @@ impl App {
             stack.extend(nodes[id].children.iter().copied());
         }
         let root = nodes[0].path.clone();
-        self.scanner.history.lock().growers(|p| if p == root { None } else { sizes.get(p).copied() })
+        self.scanner
+            .history
+            .lock()
+            .growers(|p| if p == root { None } else { sizes.get(p).copied() })
     }
 
     fn say(&mut self, msg: impl Into<String>) {
@@ -233,7 +236,8 @@ impl App {
             .or_else(|| self.table.selected())
             .unwrap_or(0)
             .min(self.entries.len().saturating_sub(1));
-        self.table.select(if self.entries.is_empty() { None } else { Some(idx) });
+        self.table
+            .select(if self.entries.is_empty() { None } else { Some(idx) });
         if let Some(e) = self.entries.get(idx) {
             self.selected = Some(e.key);
         }
@@ -273,7 +277,12 @@ impl App {
         let note = s.note.lock().clone();
         let status = if s.scanning() {
             Span::styled(
-                format!("{} {} {:.1}s", SPINNER[self.tick % SPINNER.len()], note, s.started.elapsed().as_secs_f64()),
+                format!(
+                    "{} {} {:.1}s",
+                    SPINNER[self.tick % SPINNER.len()],
+                    note,
+                    s.started.elapsed().as_secs_f64()
+                ),
                 Style::new().fg(Color::Yellow).bold(),
             )
         } else {
@@ -291,11 +300,19 @@ impl App {
             ));
         }
         let whole_disk = s.root == Path::new("/");
-        let counts = format!("{} files  ·  {} folders", fmt_count(root_files), fmt_count(folders as u64));
+        let counts = format!(
+            "{} files  ·  {} folders",
+            fmt_count(root_files),
+            fmt_count(folders as u64)
+        );
         let mut hint = "";
         let line2 = match &self.disk {
             Some(d) if whole_disk => {
-                let pct = if d.used > 0 { root_size as f64 * 100.0 / d.used as f64 } else { 0.0 };
+                let pct = if d.used > 0 {
+                    root_size as f64 * 100.0 / d.used as f64
+                } else {
+                    0.0
+                };
                 hint = match () {
                     _ if s.scanning() => "",
                     _ if pct > 105.0 => "above 100% of used: cloned files (uv, pnpm, cp) count once per copy",
@@ -346,11 +363,13 @@ impl App {
                 ]);
                 let name = match e.key {
                     Key::OwnFiles => Span::styled(e.name.clone(), Style::new().fg(Color::DarkGray).italic()),
-                    Key::Node(_) if e.leaf => Span::raw(format!("{}", e.name)),
+                    Key::Node(_) if e.leaf => Span::raw(e.name.clone()),
                     Key::Node(_) => Span::raw(format!("{}/", e.name)),
                 };
                 let files = if e.files > 0 { fmt_count(e.files) } else { String::new() };
-                let cat = e.cat.map_or(Cell::from(""), |c| Cell::from(Span::styled(c.label(), Style::new().fg(cat_color(c)))));
+                let cat = e.cat.map_or(Cell::from(""), |c| {
+                    Cell::from(Span::styled(c.label(), Style::new().fg(cat_color(c))))
+                });
                 Row::new(vec![
                     Cell::from(bar),
                     Cell::from(Line::from(fmt_bytes(e.size)).right_aligned()),
@@ -371,9 +390,12 @@ impl App {
             Constraint::Length(18),
             Constraint::Length(14),
         ];
-        let header = Row::new(vec!["", "size", "", "name", "files", "mostly", "since last"]).style(Style::new().fg(Color::DarkGray));
+        let header = Row::new(vec!["", "size", "", "name", "files", "mostly", "since last"])
+            .style(Style::new().fg(Color::DarkGray));
         let title = format!(" {}  ·  {} ", path, fmt_bytes(total));
-        let block = Block::bordered().title(title).title_style(Style::new().fg(Color::Cyan).bold());
+        let block = Block::bordered()
+            .title(title)
+            .title_style(Style::new().fg(Color::Cyan).bold());
         let table = Table::new(rows, widths)
             .header(header)
             .block(block)
@@ -381,8 +403,17 @@ impl App {
             .row_highlight_style(Style::new().add_modifier(Modifier::REVERSED | Modifier::BOLD));
         f.render_stateful_widget(table, area, &mut self.table);
         if self.entries.is_empty() {
-            let msg = if self.scanner.scanning() { "indexing…" } else { "no subfolders" };
-            let inner = Rect { x: area.x + 2, y: area.y + 2, width: area.width.saturating_sub(4), height: 1 };
+            let msg = if self.scanner.scanning() {
+                "indexing…"
+            } else {
+                "no subfolders"
+            };
+            let inner = Rect {
+                x: area.x + 2,
+                y: area.y + 2,
+                width: area.width.saturating_sub(4),
+                height: 1,
+            };
             f.render_widget(Paragraph::new(msg).dark_gray(), inner);
         }
     }
@@ -392,16 +423,29 @@ impl App {
             let nodes = self.scanner.nodes.read();
             (nodes[self.cur].cat_sizes(), nodes[self.cur].size())
         };
-        let mut order: Vec<(Cat, u64)> = ALL.iter().map(|&c| (c, sizes[c.index()])).filter(|(_, v)| *v > 0).collect();
-        order.sort_by(|a, b| b.1.cmp(&a.1));
-        let mut rows: Vec<(String, Color, u64)> = order.iter().map(|&(c, v)| (c.label().to_string(), cat_color(c), v)).collect();
+        let mut order: Vec<(Cat, u64)> = ALL
+            .iter()
+            .map(|&c| (c, sizes[c.index()]))
+            .filter(|(_, v)| *v > 0)
+            .collect();
+        order.sort_by_key(|&(_, v)| std::cmp::Reverse(v));
+        let mut rows: Vec<(String, Color, u64)> = order
+            .iter()
+            .map(|&(c, v)| (c.label().to_string(), cat_color(c), v))
+            .collect();
         let max_rows = area.height.saturating_sub(2) as usize;
         if rows.len() > max_rows && max_rows > 1 {
             let tail: Vec<_> = rows.split_off(max_rows - 1);
-            rows.push((format!("{} more", tail.len()), Color::DarkGray, tail.iter().map(|r| r.2).sum()));
+            rows.push((
+                format!("{} more", tail.len()),
+                Color::DarkGray,
+                tail.iter().map(|r| r.2).sum(),
+            ));
         }
         let label_w = 18usize;
-        let bar_w = (area.width as usize).saturating_sub(2 + label_w + 1 + 9 + 1 + 5 + 1).max(4);
+        let bar_w = (area.width as usize)
+            .saturating_sub(2 + label_w + 1 + 9 + 1 + 5 + 1)
+            .max(4);
         let lines: Vec<Line> = rows
             .iter()
             .map(|(label, color, v)| {
@@ -416,7 +460,9 @@ impl App {
                 ])
             })
             .collect();
-        let block = Block::bordered().title(" what is in it ").title_style(Style::new().fg(Color::DarkGray));
+        let block = Block::bordered()
+            .title(" what is in it ")
+            .title_style(Style::new().fg(Color::DarkGray));
         f.render_widget(Paragraph::new(lines).block(block), area);
     }
 
@@ -443,7 +489,8 @@ impl App {
         let paths = self.scanner.error_paths.lock();
         let area = centered(f.area(), 80, 80);
         let mut lines = vec![
-            Line::from("hog could not read these folders. To include them, give your terminal Full Disk Access:").bold(),
+            Line::from("hog could not read these folders. To include them, give your terminal Full Disk Access:")
+                .bold(),
             Line::from("System Settings → Privacy & Security → Full Disk Access. Then start hog again.").dark_gray(),
             Line::from(""),
         ];
@@ -452,7 +499,10 @@ impl App {
             lines.push(Line::from("(none)"));
         }
         let block = Block::bordered()
-            .title(format!(" {} unreadable · any key to close ", self.scanner.errors.load(Relaxed)))
+            .title(format!(
+                " {} unreadable · any key to close ",
+                self.scanner.errors.load(Relaxed)
+            ))
             .title_style(Style::new().fg(Color::Red).bold());
         f.render_widget(Clear, area);
         f.render_widget(Paragraph::new(lines).block(block).wrap(Wrap { trim: false }), area);
@@ -476,23 +526,47 @@ impl App {
             .take(200)
             .map(|(path, size, t)| {
                 let cycles = if t.regrow_cycles > 0 {
-                    Span::styled(format!("↻{} · {}", t.regrow_cycles, fmt_bytes(t.regrown)), Style::new().fg(Color::Rgb(255, 140, 0)).bold())
+                    Span::styled(
+                        format!("↻{} · {}", t.regrow_cycles, fmt_bytes(t.regrown)),
+                        Style::new().fg(Color::Rgb(255, 140, 0)).bold(),
+                    )
                 } else {
                     Span::raw("")
                 };
                 Row::new(vec![
                     Cell::from(Line::from(fmt_bytes(*size)).right_aligned()),
-                    Cell::from(Line::from(fmt_delta(t.since_last)).right_aligned().style(delta_style(t.since_last))),
+                    Cell::from(
+                        Line::from(fmt_delta(t.since_last))
+                            .right_aligned()
+                            .style(delta_style(t.since_last)),
+                    ),
                     Cell::from(cycles),
-                    Cell::from(Line::from(format!("{} days", (t.last_at.saturating_sub(t.first_at)) / 86400)).right_aligned().dark_gray()),
+                    Cell::from(
+                        Line::from(format!("{} days", (t.last_at.saturating_sub(t.first_at)) / 86400))
+                            .right_aligned()
+                            .dark_gray(),
+                    ),
                     Cell::from(path.display().to_string()),
                 ])
             })
             .collect();
-        let widths = [Constraint::Length(9), Constraint::Length(10), Constraint::Length(16), Constraint::Length(9), Constraint::Min(20)];
-        let header = Row::new(vec!["now", "since last", "grew back", "tracked", "folder"]).style(Style::new().fg(Color::DarkGray));
+        let widths = [
+            Constraint::Length(9),
+            Constraint::Length(10),
+            Constraint::Length(16),
+            Constraint::Length(9),
+            Constraint::Min(20),
+        ];
+        let header = Row::new(vec!["now", "since last", "grew back", "tracked", "folder"])
+            .style(Style::new().fg(Color::DarkGray));
         f.render_widget(Clear, area);
-        f.render_widget(Table::new(table_rows, widths).header(header).block(block).column_spacing(1), area);
+        f.render_widget(
+            Table::new(table_rows, widths)
+                .header(header)
+                .block(block)
+                .column_spacing(1),
+            area,
+        );
     }
 }
 
@@ -522,7 +596,10 @@ fn trend_line(t: Option<Trend>) -> Line<'static> {
         spans.push(Span::styled(fmt_delta(t.since_last), delta_style(t.since_last)));
     }
     if t.regrow_cycles > 0 {
-        spans.push(Span::styled(format!(" ↻{}", t.regrow_cycles), Style::new().fg(Color::Rgb(255, 140, 0)).bold()));
+        spans.push(Span::styled(
+            format!(" ↻{}", t.regrow_cycles),
+            Style::new().fg(Color::Rgb(255, 140, 0)).bold(),
+        ));
     }
     Line::from(spans)
 }
@@ -544,7 +621,10 @@ fn fmt_delta(d: i64) -> String {
 }
 
 fn key(k: &'static str, what: &'static str) -> [Span<'static>; 2] {
-    [Span::styled(k, Style::new().bold().cyan()), Span::raw(format!(" {what}   "))]
+    [
+        Span::styled(k, Style::new().bold().cyan()),
+        Span::raw(format!(" {what}   ")),
+    ]
 }
 
 fn centered(area: Rect, pct_w: u16, pct_h: u16) -> Rect {
@@ -595,7 +675,7 @@ pub fn fmt_count(n: u64) -> String {
     let s = n.to_string();
     let mut out = String::with_capacity(s.len() + s.len() / 3);
     for (i, ch) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i) % 3 == 0 {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(ch);

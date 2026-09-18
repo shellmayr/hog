@@ -84,14 +84,24 @@ pub struct History {
 impl History {
     pub fn load(cache_file: Option<PathBuf>) -> History {
         let file = cache_file.map(|f| f.with_extension("history"));
-        let mut h = History { file, series: HashMap::new(), notified: HashMap::new(), previous: HashMap::new(), recorded: false };
+        let mut h = History {
+            file,
+            series: HashMap::new(),
+            notified: HashMap::new(),
+            previous: HashMap::new(),
+            recorded: false,
+        };
         if let Some(data) = h.file.as_ref().and_then(|f| std::fs::read(f).ok()) {
             if let Some((series, notified)) = parse(&data) {
                 h.series = series;
                 h.notified = notified;
             }
         }
-        h.previous = h.series.iter().filter_map(|(p, s)| s.last().map(|l| (p.clone(), l.size))).collect();
+        h.previous = h
+            .series
+            .iter()
+            .filter_map(|(p, s)| s.last().map(|l| (p.clone(), l.size)))
+            .collect();
         h
     }
 
@@ -121,13 +131,18 @@ impl History {
                 s.drain(..s.len() - MAX_SAMPLES);
             }
         }
-        self.series.retain(|_, s| s.last().is_some_and(|l| now.saturating_sub(l.at) < FORGET_SECS));
+        self.series
+            .retain(|_, s| s.last().is_some_and(|l| now.saturating_sub(l.at) < FORGET_SECS));
         let _ = self.save();
     }
 
     pub fn trend(&self, path: &Path, now_size: u64) -> Option<Trend> {
         let s = self.series.get(path)?;
-        let mut t = Trend { first_at: s.first()?.at, last_at: s.last()?.at, ..Trend::default() };
+        let mut t = Trend {
+            first_at: s.first()?.at,
+            last_at: s.last()?.at,
+            ..Trend::default()
+        };
         t.since_last = self.previous.get(path).map_or(0, |&p| now_size as i64 - p as i64);
         let mut st = Phase::Rising { peak: s[0].size };
         for x in &s[1..] {
@@ -148,7 +163,10 @@ impl History {
                 }
                 Phase::Regrowing { high } if cull(high, x.size) => {
                     t.current_regrown = 0;
-                    Phase::Culled { peak: high, low: x.size }
+                    Phase::Culled {
+                        peak: high,
+                        low: x.size,
+                    }
                 }
                 same => same,
             };
@@ -168,7 +186,7 @@ impl History {
                 (t.regrow_cycles > 0 || t.since_last.unsigned_abs() >= MIN_TRACKED).then_some((p.clone(), size, t))
             })
             .collect();
-        rows.sort_by(|a, b| (b.2.regrown, b.2.since_last).cmp(&(a.2.regrown, a.2.since_last)));
+        rows.sort_by_key(|r| std::cmp::Reverse((r.2.regrown, r.2.since_last)));
         rows
     }
 
@@ -176,18 +194,23 @@ impl History {
     /// been reported before. Reporting is remembered, so each cycle alerts once.
     pub fn new_alerts(&mut self, min: u64, size_of: impl Fn(&Path) -> Option<u64>) -> Vec<Alert> {
         let mut alerts = Vec::new();
-        for (path, _) in self.series.iter() {
+        for path in self.series.keys() {
             let Some(size) = size_of(path) else { continue };
             let Some(t) = self.trend(path, size) else { continue };
             let seen = self.notified.get(path).copied().unwrap_or(0);
             if t.regrow_cycles > seen && t.current_regrown >= min {
-                alerts.push(Alert { path: path.clone(), size, regrown: t.current_regrown, cycles: t.regrow_cycles });
+                alerts.push(Alert {
+                    path: path.clone(),
+                    size,
+                    regrown: t.current_regrown,
+                    cycles: t.regrow_cycles,
+                });
             }
         }
         for a in &alerts {
             self.notified.insert(a.path.clone(), a.cycles);
         }
-        alerts.sort_by(|a, b| b.regrown.cmp(&a.regrown));
+        alerts.sort_by_key(|a| std::cmp::Reverse(a.regrown));
         if !alerts.is_empty() {
             let _ = self.save();
         }
@@ -253,7 +276,10 @@ fn parse(data: &[u8]) -> Option<Parsed> {
         let m = r.u64()? as usize;
         let mut s = Vec::with_capacity(m);
         for _ in 0..m {
-            s.push(Sample { at: r.u64()?, size: r.u64()? });
+            s.push(Sample {
+                at: r.u64()?,
+                size: r.u64()?,
+            });
         }
         series.insert(path, s);
     }
@@ -292,8 +318,21 @@ mod tests {
     const GB: u64 = 1_000_000_000;
 
     fn history(series: &[u64]) -> History {
-        let mut h = History { file: None, series: HashMap::new(), notified: HashMap::new(), previous: HashMap::new(), recorded: false };
-        let samples = series.iter().enumerate().map(|(i, &size)| Sample { at: i as u64 * 86400, size }).collect();
+        let mut h = History {
+            file: None,
+            series: HashMap::new(),
+            notified: HashMap::new(),
+            previous: HashMap::new(),
+            recorded: false,
+        };
+        let samples = series
+            .iter()
+            .enumerate()
+            .map(|(i, &size)| Sample {
+                at: i as u64 * 86400,
+                size,
+            })
+            .collect();
         h.series.insert(PathBuf::from("/x"), samples);
         h.previous.insert(PathBuf::from("/x"), *series.last().unwrap());
         h
@@ -301,27 +340,33 @@ mod tests {
 
     #[test]
     fn steady_growth_is_not_regrowth() {
-        let t = history(&[1 * GB, 2 * GB, 3 * GB, 4 * GB]).trend(Path::new("/x"), 5 * GB).unwrap();
+        let t = history(&[GB, 2 * GB, 3 * GB, 4 * GB])
+            .trend(Path::new("/x"), 5 * GB)
+            .unwrap();
         assert_eq!(t.regrow_cycles, 0);
         assert_eq!(t.since_last, GB as i64);
     }
 
     #[test]
     fn cull_then_regrow_counts_once() {
-        let t = history(&[4 * GB, 1 * GB, 2 * GB, 3 * GB, 4 * GB]).trend(Path::new("/x"), 4 * GB).unwrap();
+        let t = history(&[4 * GB, GB, 2 * GB, 3 * GB, 4 * GB])
+            .trend(Path::new("/x"), 4 * GB)
+            .unwrap();
         assert_eq!(t.regrow_cycles, 1);
         assert_eq!(t.regrown, 3 * GB);
     }
 
     #[test]
     fn two_cycles() {
-        let t = history(&[4 * GB, 1 * GB, 4 * GB, 1 * GB, 4 * GB]).trend(Path::new("/x"), 4 * GB).unwrap();
+        let t = history(&[4 * GB, GB, 4 * GB, GB, 4 * GB])
+            .trend(Path::new("/x"), 4 * GB)
+            .unwrap();
         assert_eq!(t.regrow_cycles, 2);
     }
 
     #[test]
     fn alert_fires_once_per_cycle_and_waits_for_min() {
-        let mut h = history(&[4 * GB, 1 * GB, 3 * GB]);
+        let mut h = history(&[4 * GB, GB, 3 * GB]);
         let x = Path::new("/x");
         assert!(h.new_alerts(3 * GB, |_| Some(3 * GB)).is_empty());
         assert_eq!(h.new_alerts(GB, |_| Some(3 * GB)).len(), 1);
@@ -332,13 +377,17 @@ mod tests {
 
     #[test]
     fn small_wobble_is_ignored() {
-        let t = history(&[4 * GB, 4 * GB - 10_000_000, 4 * GB]).trend(Path::new("/x"), 4 * GB).unwrap();
+        let t = history(&[4 * GB, 4 * GB - 10_000_000, 4 * GB])
+            .trend(Path::new("/x"), 4 * GB)
+            .unwrap();
         assert_eq!(t.regrow_cycles, 0);
     }
 
     #[test]
     fn cull_without_regrowth_is_no_cycle() {
-        let t = history(&[4 * GB, 1 * GB, 1 * GB + 100_000_000]).trend(Path::new("/x"), 1 * GB).unwrap();
+        let t = history(&[4 * GB, GB, GB + 100_000_000])
+            .trend(Path::new("/x"), GB)
+            .unwrap();
         assert_eq!(t.regrow_cycles, 0);
     }
 }

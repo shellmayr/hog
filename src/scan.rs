@@ -80,14 +80,30 @@ impl Sub {
         let id = nodes.len();
         let levels = self.levels(parent_levels);
         let expanded = self.bundle || levels > 0;
-        nodes.push(Node::new(self.name.clone(), self.path.clone(), Some(parent), self.cat, self.bundle, expanded, levels as u8));
+        nodes.push(Node::new(
+            self.name.clone(),
+            self.path.clone(),
+            Some(parent),
+            self.cat,
+            self.bundle,
+            expanded,
+            levels as u8,
+        ));
         nodes[parent].children.push(id);
         id
     }
 }
 
 impl Node {
-    pub fn new(name: String, path: PathBuf, parent: Option<usize>, cat: Option<Cat>, bundle: bool, expanded: bool, levels: u8) -> Self {
+    pub fn new(
+        name: String,
+        path: PathBuf,
+        parent: Option<usize>,
+        cat: Option<Cat>,
+        bundle: bool,
+        expanded: bool,
+        levels: u8,
+    ) -> Self {
         Node {
             name,
             path,
@@ -115,7 +131,11 @@ impl Node {
     }
 
     fn stats(&self) -> Stats {
-        Stats { bytes: self.size(), files: self.files.load(Relaxed), cats: self.cat_sizes() }
+        Stats {
+            bytes: self.size(),
+            files: self.files.load(Relaxed),
+            cats: self.cat_sizes(),
+        }
     }
 
     fn reset(&self) {
@@ -256,7 +276,15 @@ impl Scanner {
         self.full_scan_at.store(unix_now(), Relaxed);
         let root_node = {
             let old = self.nodes.read();
-            Node::new(old[0].name.clone(), old[0].path.clone(), None, None, false, self.depth > 0, self.depth as u8)
+            Node::new(
+                old[0].name.clone(),
+                old[0].path.clone(),
+                None,
+                None,
+                false,
+                self.depth > 0,
+                self.depth as u8,
+            )
         };
         *self.nodes.write() = vec![root_node];
         *self.note.lock() = "scanning".into();
@@ -268,7 +296,13 @@ impl Scanner {
 
     pub fn save(&self) {
         let nodes = self.nodes.read();
-        let _ = cache::save(&self.root, self.depth, self.event_id.load(Relaxed), self.full_scan_at.load(Relaxed), &nodes);
+        let _ = cache::save(
+            &self.root,
+            self.depth,
+            self.event_id.load(Relaxed),
+            self.full_scan_at.load(Relaxed),
+            &nodes,
+        );
         self.history.lock().record(unix_now(), &nodes);
     }
 
@@ -350,7 +384,12 @@ impl Scanner {
             let mut nodes = self.nodes.write();
             let old = nodes[id].stats();
             let names: HashSet<&str> = subdirs.iter().map(|s| s.name.as_str()).collect();
-            let kept: Vec<usize> = nodes[id].children.iter().copied().filter(|&c| names.contains(nodes[c].name.as_str())).collect();
+            let kept: Vec<usize> = nodes[id]
+                .children
+                .iter()
+                .copied()
+                .filter(|&c| names.contains(nodes[c].name.as_str()))
+                .collect();
             let mut total = own;
             for &c in &kept {
                 let cs = nodes[c].stats();
@@ -369,10 +408,14 @@ impl Scanner {
             for &a in &chain[..chain.len() - 1] {
                 nodes[a].add(&delta);
             }
-            subdirs.into_iter().filter(|s| !known.contains(&s.name)).map(|s| {
-                let cid = s.make_node(&mut nodes, id, levels);
-                (s, cid)
-            }).collect()
+            subdirs
+                .into_iter()
+                .filter(|s| !known.contains(&s.name))
+                .map(|s| {
+                    let cid = s.make_node(&mut nodes, id, levels);
+                    (s, cid)
+                })
+                .collect()
         };
         fresh.into_par_iter().for_each(|(sub, cid)| {
             let mut c = chain.clone();
@@ -460,6 +503,7 @@ impl Scanner {
     /// `dev` is the device this folder sits on. `chain` holds every node whose total this
     /// folder belongs to; `here` is this folder's own node when it has one. `levels` says
     /// how many more levels get nodes.
+    #[allow(clippy::too_many_arguments)]
     fn scan_dir(
         &self,
         path: &Path,
@@ -482,7 +526,10 @@ impl Scanner {
                 nodes[id].add(&local);
             }
             nodes[parent].own.fetch_add(local.bytes, Relaxed);
-            subdirs.iter().map(|sub| Some(sub.make_node(&mut nodes, parent, levels))).collect()
+            subdirs
+                .iter()
+                .map(|sub| Some(sub.make_node(&mut nodes, parent, levels)))
+                .collect()
         } else {
             let nodes = self.nodes.read();
             for &id in chain {
@@ -505,7 +552,13 @@ impl Scanner {
     }
 
     /// The files of one folder summed up, and its subfolders that belong to the scan.
-    fn list(&self, path: &Path, dev: u64, forced: Option<Cat>, seen: &Mutex<HashSet<(u64, u64)>>) -> std::io::Result<(Stats, Vec<Sub>)> {
+    fn list(
+        &self,
+        path: &Path,
+        dev: u64,
+        forced: Option<Cat>,
+        seen: &Mutex<HashSet<(u64, u64)>>,
+    ) -> std::io::Result<(Stats, Vec<Sub>)> {
         let mut local = Stats::default();
         let mut subdirs = Vec::new();
         crate::dir::for_each_entry(path, |entry| {
@@ -549,7 +602,9 @@ impl Scanner {
 }
 
 fn unix_now() -> u64 {
-    SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs())
+    SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
 }
 
 fn ago(unix: u64) -> String {

@@ -74,28 +74,46 @@ pub struct DirClass {
 
 pub fn classify_dir(name: &str) -> DirClass {
     if let Some(cat) = bundle_cat(name) {
-        return DirClass { cat: Some(cat), bundle: true };
+        return DirClass {
+            cat: Some(cat),
+            bundle: true,
+        };
     }
     let cat = match name {
-        "node_modules" | ".venv" | "venv" | ".virtualenvs" | "site-packages" | ".cargo"
-        | ".rustup" | ".npm" | ".yarn" | ".pnpm" | ".pnpm-store" | ".gradle" | ".m2"
-        | ".ivy2" | "Pods" | ".bundle" | ".gem" | ".nvm" | ".pyenv" | ".uv" | ".conda"
-        | "miniconda3" | "anaconda3" | ".tox" | ".cocoapods" | ".sdkman" | ".asdf"
+        "node_modules" | ".venv" | "venv" | ".virtualenvs" | "site-packages" | ".cargo" | ".rustup" | ".npm"
+        | ".yarn" | ".pnpm" | ".pnpm-store" | ".gradle" | ".m2" | ".ivy2" | "Pods" | ".bundle" | ".gem" | ".nvm"
+        | ".pyenv" | ".uv" | ".conda" | "miniconda3" | "anaconda3" | ".tox" | ".cocoapods" | ".sdkman" | ".asdf"
         | ".bun" | ".deno" | ".go" | ".ollama" => Some(Cat::Deps),
-        "target" | "build" | "dist" | ".next" | ".nuxt" | ".build" | "DerivedData"
-        | "__pycache__" | ".turbo" | ".parcel-cache" | ".swiftpm" | "cmake-build-debug"
+        "target"
+        | "build"
+        | "dist"
+        | ".next"
+        | ".nuxt"
+        | ".build"
+        | "DerivedData"
+        | "__pycache__"
+        | ".turbo"
+        | ".parcel-cache"
+        | ".swiftpm"
+        | "cmake-build-debug"
         | "cmake-build-release" => Some(Cat::Build),
-        "Caches" | "Cache" | "cache" | ".cache" | "CachedData" | "Code Cache" | "GPUCache"
-        | "tmp" | "temp" | "Temp" | ".tmp" | "Temporary Items" | "Logs" | "logs" | "log"
-        | "DiagnosticReports" => Some(Cat::Caches),
+        "Caches" | "Cache" | "cache" | ".cache" | "CachedData" | "Code Cache" | "GPUCache" | "tmp" | "temp"
+        | "Temp" | ".tmp" | "Temporary Items" | "Logs" | "logs" | "log" | "DiagnosticReports" => Some(Cat::Caches),
         ".Trash" | ".Trashes" | "Trash" => Some(Cat::Trash),
         ".git" | ".hg" | ".svn" => Some(Cat::Git),
-        "com.docker.docker" | ".docker" | ".colima" | ".lima" | ".orbstack" | ".minikube"
-        | ".rd" | ".vagrant.d" | "VirtualBox VMs" | "Parallels" | "Virtual Machines.localized"
+        "com.docker.docker"
+        | ".docker"
+        | ".colima"
+        | ".lima"
+        | ".orbstack"
+        | ".minikube"
+        | ".rd"
+        | ".vagrant.d"
+        | "VirtualBox VMs"
+        | "Parallels"
+        | "Virtual Machines.localized"
         | "CoreSimulator" => Some(Cat::Vms),
-        "Backup" | "Backups" | "MobileSync" | "Backups.backupdb" | "Time Machine Backups" => {
-            Some(Cat::Backups)
-        }
+        "Backup" | "Backups" | "MobileSync" | "Backups.backupdb" | "Time Machine Backups" => Some(Cat::Backups),
         _ => None,
     };
     DirClass { cat, bundle: false }
@@ -106,8 +124,8 @@ fn bundle_cat(name: &str) -> Option<Cat> {
     match ext {
         "app" => Some(Cat::Apps),
         "appex" | "kext" | "framework" | "bundle" | "plugin" | "xpc" => Some(Cat::Binaries),
-        "photoslibrary" | "aplibrary" | "imovielibrary" | "fcpbundle" | "tvlibrary"
-        | "musiclibrary" | "iMovieLibrary" => Some(Cat::Media),
+        "photoslibrary" | "aplibrary" | "imovielibrary" | "fcpbundle" | "tvlibrary" | "musiclibrary"
+        | "iMovieLibrary" => Some(Cat::Media),
         "xcodeproj" | "xcworkspace" | "playground" => Some(Cat::Code),
         "utm" | "pvm" | "vmwarevm" | "linux" => Some(Cat::Vms),
         "sparsebundle" => Some(Cat::Archives),
@@ -128,26 +146,22 @@ pub fn classify_file(name: &str) -> Cat {
     }
     let ext = std::str::from_utf8(&buf[..ext.len()]).unwrap_or("");
     match ext {
-        "mp4" | "mov" | "mkv" | "avi" | "webm" | "m4v" | "wmv" | "flv" | "mts" | "mp3"
-        | "m4a" | "flac" | "wav" | "aac" | "ogg" | "aiff" | "aif" | "jpg" | "jpeg" | "png"
-        | "gif" | "heic" | "heif" | "raw" | "cr2" | "cr3" | "nef" | "arw" | "dng" | "tiff"
-        | "tif" | "bmp" | "webp" | "svg" | "psd" | "ai" | "sketch" | "fig" => Cat::Media,
-        "pdf" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "key" | "pages"
-        | "numbers" | "txt" | "md" | "rtf" | "epub" | "csv" | "odt" | "ods" | "odp" => {
-            Cat::Documents
+        "mp4" | "mov" | "mkv" | "avi" | "webm" | "m4v" | "wmv" | "flv" | "mts" | "mp3" | "m4a" | "flac" | "wav"
+        | "aac" | "ogg" | "aiff" | "aif" | "jpg" | "jpeg" | "png" | "gif" | "heic" | "heif" | "raw" | "cr2" | "cr3"
+        | "nef" | "arw" | "dng" | "tiff" | "tif" | "bmp" | "webp" | "svg" | "psd" | "ai" | "sketch" | "fig" => {
+            Cat::Media
         }
-        "rs" | "go" | "py" | "js" | "mjs" | "cjs" | "ts" | "tsx" | "jsx" | "java" | "kt"
-        | "swift" | "c" | "h" | "cpp" | "cc" | "hpp" | "m" | "mm" | "rb" | "php" | "cs"
-        | "html" | "css" | "scss" | "json" | "yaml" | "yml" | "toml" | "xml" | "sql" | "sh"
-        | "zsh" | "lock" | "ipynb" | "proto" | "graphql" | "vue" | "svelte" | "lua"
-        | "scala" | "ex" | "exs" | "erl" | "hs" | "ml" | "clj" | "dart" | "r" | "jl" => {
-            Cat::Code
-        }
-        "zip" | "tar" | "gz" | "tgz" | "bz2" | "xz" | "zst" | "7z" | "rar" | "dmg" | "iso"
-        | "pkg" | "xip" | "cpio" | "lz4" => Cat::Archives,
+        "pdf" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "key" | "pages" | "numbers" | "txt" | "md"
+        | "rtf" | "epub" | "csv" | "odt" | "ods" | "odp" => Cat::Documents,
+        "rs" | "go" | "py" | "js" | "mjs" | "cjs" | "ts" | "tsx" | "jsx" | "java" | "kt" | "swift" | "c" | "h"
+        | "cpp" | "cc" | "hpp" | "m" | "mm" | "rb" | "php" | "cs" | "html" | "css" | "scss" | "json" | "yaml"
+        | "yml" | "toml" | "xml" | "sql" | "sh" | "zsh" | "lock" | "ipynb" | "proto" | "graphql" | "vue" | "svelte"
+        | "lua" | "scala" | "ex" | "exs" | "erl" | "hs" | "ml" | "clj" | "dart" | "r" | "jl" => Cat::Code,
+        "zip" | "tar" | "gz" | "tgz" | "bz2" | "xz" | "zst" | "7z" | "rar" | "dmg" | "iso" | "pkg" | "xip" | "cpio"
+        | "lz4" => Cat::Archives,
         "vmdk" | "qcow2" | "vdi" | "vhd" | "vhdx" | "img" | "ova" | "vbox" => Cat::Vms,
-        "dylib" | "so" | "a" | "o" | "exe" | "dll" | "wasm" | "bin" | "jar" | "class"
-        | "rlib" | "rmeta" | "pyc" | "dSYM" => Cat::Binaries,
+        "dylib" | "so" | "a" | "o" | "exe" | "dll" | "wasm" | "bin" | "jar" | "class" | "rlib" | "rmeta" | "pyc"
+        | "dSYM" => Cat::Binaries,
         _ => Cat::Other,
     }
 }

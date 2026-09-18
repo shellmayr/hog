@@ -53,7 +53,12 @@ extern "C" {
 extern "C" {
     static kCFRunLoopDefaultMode: *const c_void;
     static kCFTypeArrayCallBacks: c_void;
-    fn CFArrayCreate(allocator: *const c_void, values: *const *const c_void, count: isize, callbacks: *const c_void) -> *const c_void;
+    fn CFArrayCreate(
+        allocator: *const c_void,
+        values: *const *const c_void,
+        count: isize,
+        callbacks: *const c_void,
+    ) -> *const c_void;
     fn CFStringCreateWithCString(allocator: *const c_void, s: *const c_char, encoding: u32) -> *const c_void;
     fn CFRunLoopGetCurrent() -> *const c_void;
     fn CFRunLoopRunInMode(mode: *const c_void, seconds: f64, return_after_source: u8) -> i32;
@@ -74,9 +79,17 @@ struct State {
     complete: bool,
 }
 
-const FATAL: u32 = EVENT_USER_DROPPED | EVENT_KERNEL_DROPPED | EVENT_IDS_WRAPPED | EVENT_ROOT_CHANGED | EVENT_MOUNT | EVENT_UNMOUNT;
+const FATAL: u32 =
+    EVENT_USER_DROPPED | EVENT_KERNEL_DROPPED | EVENT_IDS_WRAPPED | EVENT_ROOT_CHANGED | EVENT_MOUNT | EVENT_UNMOUNT;
 
-extern "C" fn on_events(_: StreamRef, info: *mut c_void, n: usize, paths: *mut c_void, flags: *const u32, _: *const u64) {
+extern "C" fn on_events(
+    _: StreamRef,
+    info: *mut c_void,
+    n: usize,
+    paths: *mut c_void,
+    flags: *const u32,
+    _: *const u64,
+) {
     let st = unsafe { &mut *(info as *mut State) };
     let paths = paths as *const *const libc::c_char;
     for i in 0..n {
@@ -100,7 +113,12 @@ pub fn current_id() -> u64 {
 }
 
 pub fn since(roots: &[PathBuf], since: u64, timeout: Duration) -> Changes {
-    let mut st = State { dirs: Vec::new(), roots: roots.to_vec(), done: false, complete: true };
+    let mut st = State {
+        dirs: Vec::new(),
+        roots: roots.to_vec(),
+        done: false,
+        complete: true,
+    };
     unsafe {
         let cf_paths: Vec<*const c_void> = roots
             .iter()
@@ -109,7 +127,12 @@ pub fn since(roots: &[PathBuf], since: u64, timeout: Duration) -> Changes {
                 CFStringCreateWithCString(std::ptr::null(), c.as_ptr(), CF_STRING_UTF8)
             })
             .collect();
-        let arr = CFArrayCreate(std::ptr::null(), cf_paths.as_ptr(), cf_paths.len() as isize, &kCFTypeArrayCallBacks);
+        let arr = CFArrayCreate(
+            std::ptr::null(),
+            cf_paths.as_ptr(),
+            cf_paths.len() as isize,
+            &kCFTypeArrayCallBacks,
+        );
         let ctx = Context {
             version: 0,
             info: &mut st as *mut State as *mut c_void,
@@ -142,5 +165,8 @@ pub fn since(roots: &[PathBuf], since: u64, timeout: Duration) -> Changes {
             CFRelease(p);
         }
     }
-    Changes { dirs: st.dirs, complete: st.complete }
+    Changes {
+        dirs: st.dirs,
+        complete: st.complete,
+    }
 }
