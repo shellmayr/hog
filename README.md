@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/logo.png" alt="hog" width="420"></p>
+
 # hog
 
 Find out what hogs your disk. A fast TUI that shows where the space went.
