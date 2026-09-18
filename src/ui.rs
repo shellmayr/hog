@@ -240,9 +240,16 @@ impl App {
     }
 
     fn draw(&mut self, f: &mut Frame) {
-        let [header, list, cats, keys] =
-            Layout::vertical([Constraint::Length(5), Constraint::Min(5), Constraint::Length(5), Constraint::Length(1)])
-                .areas(f.area());
+        let [header, body, keys] =
+            Layout::vertical([Constraint::Length(5), Constraint::Min(5), Constraint::Length(1)]).areas(f.area());
+        let (list, cats) = if body.width >= 160 {
+            let panel = (body.width - 104).clamp(44, 64);
+            let [l, c] = Layout::horizontal([Constraint::Min(60), Constraint::Length(panel)]).areas(body);
+            (l, c)
+        } else {
+            let [l, c] = Layout::vertical([Constraint::Min(5), Constraint::Length(10)]).areas(body);
+            (l, c)
+        };
         self.draw_header(f, header);
         self.draw_list(f, list);
         self.draw_cats(f, cats);
@@ -387,33 +394,30 @@ impl App {
         };
         let mut order: Vec<(Cat, u64)> = ALL.iter().map(|&c| (c, sizes[c.index()])).filter(|(_, v)| *v > 0).collect();
         order.sort_by(|a, b| b.1.cmp(&a.1));
-        let width = area.width.saturating_sub(2) as usize;
-        let mut bar: Vec<Span> = Vec::new();
-        let mut used = 0usize;
-        for (i, &(c, v)) in order.iter().enumerate() {
-            let w = if i + 1 == order.len() {
-                width.saturating_sub(used)
-            } else {
-                ((v as f64 / total.max(1) as f64) * width as f64).round() as usize
-            };
-            let w = w.min(width - used);
-            used += w;
-            bar.push(Span::styled("█".repeat(w), Style::new().fg(c.color())));
+        let mut rows: Vec<(String, Color, u64)> = order.iter().map(|&(c, v)| (c.label().to_string(), c.color(), v)).collect();
+        let max_rows = area.height.saturating_sub(2) as usize;
+        if rows.len() > max_rows && max_rows > 1 {
+            let tail: Vec<_> = rows.split_off(max_rows - 1);
+            rows.push((format!("{} more", tail.len()), Color::DarkGray, tail.iter().map(|r| r.2).sum()));
         }
-        let legend: Vec<Span> = order
+        let label_w = 18usize;
+        let bar_w = (area.width as usize).saturating_sub(2 + label_w + 1 + 9 + 1 + 5 + 1).max(4);
+        let lines: Vec<Line> = rows
             .iter()
-            .flat_map(|&(c, v)| {
-                [
-                    Span::styled("■ ", Style::new().fg(c.color())),
-                    Span::raw(format!("{} {} ({:.0}%)   ", c.label(), fmt_bytes(v), v as f64 * 100.0 / total.max(1) as f64)),
-                ]
+            .map(|(label, color, v)| {
+                let (color, v) = (*color, *v);
+                let frac = v as f64 / total.max(1) as f64;
+                let filled = ((frac * bar_w as f64).round() as usize).min(bar_w);
+                Line::from(vec![
+                    Span::styled(format!("{:<label_w$}", label), Style::new().fg(color)),
+                    Span::raw(format!(" {:>9} {:>4.0}% ", fmt_bytes(v), frac * 100.0)),
+                    Span::styled("█".repeat(filled), Style::new().fg(color)),
+                    Span::styled("░".repeat(bar_w - filled), Style::new().fg(Color::Rgb(50, 50, 50))),
+                ])
             })
             .collect();
         let block = Block::bordered().title(" what is in it ").title_style(Style::new().fg(Color::DarkGray));
-        f.render_widget(
-            Paragraph::new(vec![Line::from(bar), Line::from(legend)]).wrap(Wrap { trim: true }).block(block),
-            area,
-        );
+        f.render_widget(Paragraph::new(lines).block(block), area);
     }
 
     fn draw_keys(&self, f: &mut Frame, area: Rect) {
