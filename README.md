@@ -19,7 +19,7 @@ hog -d 8 ~     # give 8 folder levels their own row instead of 6
   size and link count of hundreds of entries in one syscall. Other filesystems fall back
   to `readdir` plus `lstat`.
 - Folders are scanned in parallel. The kernel is the limit at about 150k files per second
-  on Apple silicon, about 7x faster than `du`.
+  on Apple silicon, about 5x faster than `du` (see [Benchmarks](#benchmarks)).
 - Sizes are allocated bytes, the same as `du`. Compressed, sparse and cloud-evicted files
   count for what they hold on disk. Hard links count once.
 - Only folders get a row, to a depth of 6 by default. Files are summed into their folder.
