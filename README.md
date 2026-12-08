@@ -38,6 +38,45 @@ The header says what happened: "up to date: 18 changed folders rescanned in 1.5s
 2 h ago". If the change log no longer reaches back to the saved id, hog scans everything
 again. `--fresh` forces that.
 
+## Benchmarks
+
+A home folder with 2.0 million files and 320 GB, on an M1 with 8 cores, macOS 15.6, warm
+file-system cache, measured with [hyperfine](https://github.com/sharkdp/hyperfine): one warmup
+and three timed runs per tool. Every tool sums allocated bytes and stays on one file system.
+
+First run: every tool scans everything; hog runs with `--fresh`.
+
+| tool | command | mean time | vs du | memory |
+| --- | --- | ---: | ---: | ---: |
+| du | `du -sx ~` | 51.4 s | 1.0x | 24 MiB |
+| ncdu 2.9.2 | `ncdu -x -t8 -0 -o /dev/null ~` | 22.6 s | 2.3x | 122 MiB |
+| dust 1.2.8 | `dust -x -P -n 20 ~` | 17.1 s | 3.0x | 791 MiB |
+| gdu 5.39.0 | `gdu -x -n -p ~` | 16.6 s | 3.1x | 57 MiB |
+| diskus 0.9.0 | `diskus ~` | 15.8 s | 3.3x | 46 MiB |
+| dua 3.1.1 | `dua -x ~` | 13.9 s | 3.7x | 29 MiB |
+| pdu 0.24.1 | `pdu --max-depth=2 ~` | 13.6 s | 3.8x | 17 MiB |
+| **hog** | `hog --bench --fresh ~` | **10.0 s** | **5.1x** | 42 MiB |
+
+Repeat run: hog resumes from its saved tree and rescans the folders FSEvents reports as
+changed. The other tools keep nothing between runs, so their repeat run is another full scan.
+
+| hog repeat run | mean time | range |
+| --- | ---: | ---: |
+| nothing changed | 0.40 s | 0.08 – 0.81 s |
+| after changing one file | 0.50 s | 0.11 – 1.76 s |
+
+That is about 30x faster than the fastest full scan and 100x faster than `du`. The spread comes
+from other programs writing to the home folder between runs, mostly under `~/Library`.
+
+To check these numbers on your own machine:
+
+```
+hyperfine -N -i --warmup 1 --runs 3 "du -sx $HOME" "dua -x $HOME" "hog --bench --fresh $HOME"
+hyperfine -N -i --runs 5 --prepare 'sleep 2' "hog --bench $HOME"
+```
+
+Add `--prepare 'sync && sudo purge'` to start every run with a cold cache.
+
 ## What grows back
 
 Every run also records the size of each folder row of 20 MB or more, in a history file next
